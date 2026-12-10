@@ -10,7 +10,13 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+#rain{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+#rain span{position:absolute;top:-60px;will-change:transform;animation:fall linear forwards;user-select:none}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+#fx span{position:absolute;will-change:transform,opacity}
+@keyframes fall{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(var(--dx),calc(100vh + 120px)) rotate(var(--rot))}}
+@media (prefers-reduced-motion:reduce){#rain,#fx{display:none}}
+main{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:20px 16px 40px}
 h1{font-size:22px;margin:0 0 16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
 label{font-size:13px;color:var(--mute);display:block;margin-bottom:6px}
@@ -42,21 +48,23 @@ td:last-child,th:last-child{text-align:right}
 </style>
 </head>
 <body>
+<div id="rain" aria-hidden="true"></div>
+<div id="fx" aria-hidden="true"></div>
 <main>
-<h1>⏱️ Punch Hours</h1>
+<h1>Punch Hours</h1>
 
 <div class="card">
-  <label for="punches">🕘 Punch times, one per line (1st = IN, 2nd = OUT, …)</label>
+  <label for="punches">Punch times, one per line (1st = IN, 2nd = OUT, …)</label>
   <textarea id="punches" placeholder="09:30&#10;13:00&#10;13:45" spellcheck="false" inputmode="numeric"></textarea>
   <div class="row" style="margin-top:8px">
-    <button id="nowBtn">➕ Add now</button>
-    <button id="clearBtn">🧹 Clear</button>
+    <button id="nowBtn">+ Add now</button>
+    <button id="clearBtn">Clear</button>
   </div>
   <div class="err" id="err"></div>
 </div>
 
 <div class="card">
-  <label>🎯 Target hours</label>
+  <label>Target hours</label>
   <div class="row" id="targets">
     <button data-h="6" class="on">6h</button>
     <button data-h="8" class="on">8h</button>
@@ -65,23 +73,23 @@ td:last-child,th:last-child{text-align:right}
 </div>
 
 <div class="card">
-  <div class="sub">💼 Worked <span class="status" id="state"></span></div>
+  <div class="sub">Worked <span class="status" id="state"></span></div>
   <div class="big" id="worked">0:00:00</div>
   <div class="sub" id="breaks"></div>
 </div>
 
 <div class="card"><div class="goals" id="goals"></div></div>
 <div class="card mp" id="mp" hidden>
-  <h2>⚠️ Possible mispunch</h2>
+  <h2>⚠ Possible mispunch</h2>
   <div class="sub" id="mpGap"></div>
   <div id="mpAsk" class="row" style="margin-top:8px">
-    <span>🏢 Are you in the office and the punch didn't show?</span>
-    <button id="mpYes">✅ Yes, add mispunch</button>
-    <button id="mpNo">🚶 No, I'm out</button>
+    <span>Are you in the office and the punch didn't show?</span>
+    <button id="mpYes">Yes, add mispunch</button>
+    <button id="mpNo">No, I'm out</button>
   </div>
   <div id="mpForm" hidden>
     <div class="row" style="margin-top:8px">
-      <label for="leave" style="margin:0">🚪 When do you want to leave?</label>
+      <label for="leave" style="margin:0">When do you want to leave?</label>
       <input type="time" id="leave">
     </div>
     <div class="res" id="mpRes"></div>
@@ -120,6 +128,8 @@ function parseTime(str){
   return h*3600+mi*60+se;
 }
 
+// animation state, written by render(), read by the emoji rain
+const fx={progress:0,out:false,done:null};
 let targets = new Set([6,8]);
 try{ const t=JSON.parse(store.get('punch_targets')); if(Array.isArray(t)) targets=new Set(t); }catch(e){}
 $('punches').value = store.get('punch_text') || '';
@@ -153,17 +163,24 @@ function render(){
   $('worked').textContent = fmtDur(worked);
   $('state').textContent = !abs.length ? '' : isIn ? 'IN' : 'OUT';
   $('state').className = 'status '+(isIn?'in':'out');
-  $('breaks').textContent = abs.length>2 ? '☕ Breaks: '+fmtHM(brk) : '';
+  $('breaks').textContent = abs.length>2 ? 'Breaks: '+fmtHM(brk) : '';
 
   renderMispunch(abs,isIn,now,worked);
   const list=[...targets]; const c=parseFloat($('custom').value); if(c>0 && !targets.has(c)) list.push(c);
   list.sort((a,b)=>a-b);
   $('goals').innerHTML = list.map(h=>{
     const need=h*3600-worked;
-    if(need<=0) return `<div class="goal"><b>${h}h</b><div class="t done">✅ Done</div><div class="sub">+${fmtHM(-need)} extra</div></div>`;
-    const leave = isIn ? `🚪 Leave at <b>${fmtClock(now+need)}</b>` : (now-abs[abs.length-1]>GAP ? '⚠️ Missed a punch? See below' : '👆 Punch IN to continue');
-    return `<div class="goal"><b>${h}h</b><div class="t left">${fmtHM(need)}</div><div class="sub">left · ${leave}</div></div>`;
+    if(need<=0) return `<div class="goal" data-h="${h}"><b>${h}h</b><div class="t done">Done ✓</div><div class="sub">+${fmtHM(-need)} extra</div></div>`;
+    const leave = isIn ? `Leave at <b>${fmtClock(now+need)}</b>` : (now-abs[abs.length-1]>GAP ? 'Missed a punch? See below' : 'Punch IN to continue');
+    return `<div class="goal" data-h="${h}"><b>${h}h</b><div class="t left">${fmtHM(need)}</div><div class="sub">left · ${leave}</div></div>`;
   }).join('') || '<div class="sub">Pick a target</div>';
+  // rain speed follows progress toward the biggest target; OUT = lunch mode
+  fx.progress = list.length ? Math.min(1, worked/(Math.max(...list)*3600)) : 0;
+  fx.out = abs.length>0 && !isIn;
+  // celebrate a target the moment it is crossed (not on first load)
+  const doneNow=new Set(list.filter(h=>worked>=h*3600));
+  if(fx.done) doneNow.forEach(h=>{ if(!fx.done.has(h)) celebrate(h, h===Math.max(...list)); });
+  fx.done=doneNow;
 }
 
 // ---- mispunch helper: OUT for > 40 min while user is checking = maybe a punch didn't register
@@ -172,21 +189,21 @@ function renderMispunch(abs,isIn,now,worked){
   const lastOut=abs[abs.length-1];
   const show = abs.length && !isIn && (now-lastOut)>GAP && store.get('mp_no')!==String(lastOut);
   $('mp').hidden=!show; if(!show) return;
-  $('mpGap').innerHTML=`🔴 Portal shows you OUT since <b>${fmtClock(lastOut)}</b> — that's <b>${fmtHM(now-lastOut)}</b> ago.`;
+  $('mpGap').innerHTML=`Portal shows you OUT since <b>${fmtClock(lastOut)}</b> — that's <b>${fmtHM(now-lastOut)}</b> ago.`;
   const yes=store.get('mp_yes')===String(lastOut);
   $('mpAsk').hidden=yes; $('mpForm').hidden=!yes; if(!yes) return;
   const lv=parseTime($('leave').value||'');
-  if(lv===null||Number.isNaN(lv)){ $('mpRes').innerHTML='<div class="sub">👉 Pick your leaving time to get the mispunch IN time.</div>'; return; }
+  if(lv===null||Number.isNaN(lv)){ $('mpRes').innerHTML='<div class="sub">Pick your leaving time to get the mispunch IN time.</div>'; return; }
   let L=lv; while(L<lastOut) L+=86400;
   const list=[...targets]; const c=parseFloat($('custom').value); if(c>0&&!targets.has(c)) list.push(c);
   list.sort((a,b)=>a-b);
   $('mpRes').innerHTML = list.map(h=>{
     const need=h*3600-worked;
-    if(need<=0) return `<div class="opt"><b>${h}h</b><div class="sub">✅ Already done — no mispunch needed for ${h}h.</div></div>`;
+    if(need<=0) return `<div class="opt"><b>${h}h</b><div class="sub">Already done — no mispunch needed for ${h}h.</div></div>`;
     const T=L-need;
-    if(L-lastOut<need) return `<div class="opt"><b>${h}h</b><div class="t left">❌ Not possible</div><div class="sub">Even with IN at ${fmtClock(lastOut)} you'd have only ${fmtHM(worked+L-lastOut)}. Leave at <b>${fmtClock(lastOut+need)}</b> or later.</div></div>`;
-    if(T>now) return `<div class="opt"><b>${h}h</b><div class="t">${fmtClock(T)}</div><div class="sub">👍 No mispunch needed yet — just punch IN at ${fmtClock(T)} and <b>check the portal shows it</b>.</div></div>`;
-    return `<div class="opt"><b>${h}h</b><div class="t done">📝 IN at ${fmtClock(T)}</div><div class="sub">Request a mispunch <b>IN at ${fmtClock(T)}</b>, then leave at ${fmtClock(L)} → ${h}h total.</div></div>`;
+    if(L-lastOut<need) return `<div class="opt"><b>${h}h</b><div class="t left">Not possible</div><div class="sub">Even with IN at ${fmtClock(lastOut)} you'd have only ${fmtHM(worked+L-lastOut)}. Leave at <b>${fmtClock(lastOut+need)}</b> or later.</div></div>`;
+    if(T>now) return `<div class="opt"><b>${h}h</b><div class="t">${fmtClock(T)}</div><div class="sub">No mispunch needed yet — just punch IN at ${fmtClock(T)} and <b>check the portal shows it</b>.</div></div>`;
+    return `<div class="opt"><b>${h}h</b><div class="t done">IN at ${fmtClock(T)}</div><div class="sub">Request a mispunch <b>IN at ${fmtClock(T)}</b>, then leave at ${fmtClock(L)} → ${h}h total.</div></div>`;
   }).join('') || '<div class="sub">Pick a target</div>';
 }
 const lastOutKey=()=>{ const t=$('punches').value.split('\n').map(parseTime).filter(x=>x!==null&&!Number.isNaN(x)); const a=[];let o=0; t.forEach((v,i)=>{if(i&&v+o<a[i-1])o+=86400;a.push(v+o);}); return String(a[a.length-1]); };
@@ -194,7 +211,7 @@ $('mpYes').addEventListener('click',()=>{ store.set('mp_yes',lastOutKey()); rend
 $('mpNo').addEventListener('click',()=>{ store.set('mp_no',lastOutKey()); render(); });
 $('leave').value=store.get('mp_leave')||'';
 $('leave').addEventListener('input',()=>{ store.set('mp_leave',$('leave').value); render(); });
-$('punches').addEventListener('input',()=>{store.set('punch_text',$('punches').value);render();});
+$('punches').addEventListener('input',()=>{store.set('punch_text',$('punches').value);fx.done=null;render();});  // edits don't trigger fireworks
 $('custom').addEventListener('input',()=>{store.set('punch_custom',$('custom').value);render();});
 document.querySelectorAll('#targets button').forEach(b=>b.addEventListener('click',()=>{
   const h=+b.dataset.h; targets.has(h)?targets.delete(h):targets.add(h);
@@ -208,6 +225,83 @@ $('nowBtn').addEventListener('click',()=>{
 $('clearBtn').addEventListener('click',()=>{ $('punches').value=''; store.set('punch_text',''); render(); });
 
 render(); setInterval(render,1000);
+// ---- emoji rain: sparse early in the day, heavier as you near your target
+const rnd=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.floor(Math.random()*a.length)];
+const WORK=['⏰','⏱️','☕','💼','🕘','💻','📅','🚀','😴','🌟','💸','📝','🔔','🌈','🎈','😎','✨','📊'];
+const FOOD=['🍕','🍔','🍩','☕','🍜','🌮','🍟','🥪','🍦','🍪','🧋','🍛','🥗','🍫'];
+const PARTY=['🎉','🥳','🍾','🎊','✨','🏆','🎈','🌟'];
+function drop(set){
+  const e=document.createElement('span');
+  e.textContent=pick(set);
+  e.style.left=rnd(0,100)+'vw';
+  e.style.fontSize=rnd(18,36)+'px';
+  e.style.opacity=rnd(.45,.9).toFixed(2);
+  e.style.animationDuration=rnd(7,15)+'s';
+  e.style.setProperty('--dx',rnd(-80,80)+'px');
+  e.style.setProperty('--rot',rnd(-360,360)+'deg');
+  e.addEventListener('animationend',()=>e.remove());
+  $('rain').appendChild(e);
+}
+(function loop(){
+  // OUT = lunch mode (food), target reached = party, otherwise work emojis
+  if(!document.hidden) drop(fx.out ? FOOD : fx.progress>=1 ? PARTY : WORK);
+  // 0% → about one a second, 100% → about five a second
+  const gap = 1100 - 900*fx.progress;
+  setTimeout(loop, rnd(gap*.6, gap*1.4));
+})();
+// ---- cursor wind: falling emojis get blown away from the pointer, harder when it moves fast
+(()=>{
+  const R=140;                       // reach of the wind in px
+  let px=-1e4, py=-1e4, speed=0, lastMove=0;
+  addEventListener('pointermove',ev=>{
+    const dx=ev.clientX-px, dy=ev.clientY-py;
+    speed=Math.min(60,Math.hypot(dx,dy)); px=ev.clientX; py=ev.clientY; lastMove=performance.now();
+  },{passive:true});
+  addEventListener('pointerleave',()=>{ px=py=-1e4; });
+  const st=new WeakMap();            // per emoji: offset + velocity
+  (function tick(){
+    requestAnimationFrame(tick);
+    if(document.hidden) return;
+    const active = performance.now()-lastMove < 120;
+    speed *= .9;
+    for(const e of $('rain').children){
+      let o=st.get(e); if(!o){ o={x:0,y:0,vx:0,vy:0,r:0,vr:0}; st.set(e,o); }
+      if(active){
+        const r=e.getBoundingClientRect(), dx=r.left+r.width/2-px, dy=r.top+r.height/2-py, d=Math.hypot(dx,dy);
+        if(d<R && d>0){ const f=(1-d/R)*(1.5+speed*.25); o.vx+=dx/d*f; o.vy+=dy/d*f; o.vr+=(dx>0?1:-1)*f*4; }  // hit = spin
+      }
+      if(Math.abs(o.vx)+Math.abs(o.vy)+Math.abs(o.vr)<.01) continue;
+      o.x+=o.vx; o.y+=o.vy; o.vx*=.92; o.vy*=.92;   // glide, then settle where blown
+      o.r+=o.vr; o.vr*=.96;                          // spin slows down a bit slower than the glide
+      e.style.translate=o.x+'px '+o.y+'px';
+      e.style.rotate=o.r+'deg';
+    }
+  })();
+})();
+// ---- fireworks from a goal box when its target is reached (bigger for the last one)
+function celebrate(h, big){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box=document.querySelector(`.goal[data-h="${h}"]`); if(!box) return;
+  const r=box.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+  const bursts = big ? 3 : 1;
+  for(let b=0;b<bursts;b++) setTimeout(()=>{
+    const ox = b ? rnd(-120,120) : 0, oy = b ? rnd(-80,40) : 0;
+    for(let i=0;i<(big?36:24);i++){
+      const e=document.createElement('span'), a=Math.random()*Math.PI*2, d=rnd(60, big?260:170);
+      e.textContent=pick(PARTY);
+      e.style.left=(cx+ox)+'px'; e.style.top=(cy+oy)+'px'; e.style.fontSize=rnd(16,30)+'px';
+      $('fx').appendChild(e);
+      const dx=Math.cos(a)*d, dy=Math.sin(a)*d;
+      e.animate([
+        {transform:'translate(-50%,-50%) scale(.3)',opacity:1},
+        {transform:`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(1.1) rotate(${rnd(-180,180)}deg)`,opacity:1,offset:.6},
+        {transform:`translate(calc(-50% + ${dx*1.1}px),calc(-50% + ${dy+140}px)) scale(.9) rotate(${rnd(-360,360)}deg)`,opacity:0}
+      ],{duration:rnd(1400,2200),easing:'cubic-bezier(.15,.8,.3,1)'}).onfinish=()=>e.remove();
+    }
+  }, b*450);
+  if(big) for(let i=0;i<40;i++) setTimeout(()=>drop(PARTY), i*60);   // party shower
+  box.animate([{transform:'scale(1)'},{transform:'scale(1.08)'},{transform:'scale(1)'}],{duration:500,easing:'ease-out'});
+}
 const hit=(key,el)=>fetch('https://abacus.jasoncameron.dev/hit/punchhours-ph7k2/'+key)
   .then(r=>r.json()).then(d=>{ if(d.value>=0) $(el).textContent=d.value.toLocaleString(); })
   .catch(()=>{});
