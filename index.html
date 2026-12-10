@@ -43,20 +43,20 @@ td:last-child,th:last-child{text-align:right}
 </head>
 <body>
 <main>
-<h1>Punch Hours</h1>
+<h1>⏱️ Punch Hours</h1>
 
 <div class="card">
-  <label for="punches">Punch times, one per line (1st = IN, 2nd = OUT, …)</label>
+  <label for="punches">🕘 Punch times, one per line (1st = IN, 2nd = OUT, …)</label>
   <textarea id="punches" placeholder="09:30&#10;13:00&#10;13:45" spellcheck="false" inputmode="numeric"></textarea>
   <div class="row" style="margin-top:8px">
-    <button id="nowBtn">+ Add now</button>
-    <button id="clearBtn">Clear</button>
+    <button id="nowBtn">➕ Add now</button>
+    <button id="clearBtn">🧹 Clear</button>
   </div>
   <div class="err" id="err"></div>
 </div>
 
 <div class="card">
-  <label>Target hours</label>
+  <label>🎯 Target hours</label>
   <div class="row" id="targets">
     <button data-h="6" class="on">6h</button>
     <button data-h="8" class="on">8h</button>
@@ -65,23 +65,23 @@ td:last-child,th:last-child{text-align:right}
 </div>
 
 <div class="card">
-  <div class="sub">Worked <span class="status" id="state"></span></div>
+  <div class="sub">💼 Worked <span class="status" id="state"></span></div>
   <div class="big" id="worked">0:00:00</div>
   <div class="sub" id="breaks"></div>
 </div>
 
 <div class="card"><div class="goals" id="goals"></div></div>
 <div class="card mp" id="mp" hidden>
-  <h2>⚠ Possible mispunch</h2>
+  <h2>⚠️ Possible mispunch</h2>
   <div class="sub" id="mpGap"></div>
   <div id="mpAsk" class="row" style="margin-top:8px">
-    <span>Are you in the office and the punch didn't show?</span>
-    <button id="mpYes">Yes, add mispunch</button>
-    <button id="mpNo">No, I'm out</button>
+    <span>🏢 Are you in the office and the punch didn't show?</span>
+    <button id="mpYes">✅ Yes, add mispunch</button>
+    <button id="mpNo">🚶 No, I'm out</button>
   </div>
   <div id="mpForm" hidden>
     <div class="row" style="margin-top:8px">
-      <label for="leave" style="margin:0">When do you want to leave?</label>
+      <label for="leave" style="margin:0">🚪 When do you want to leave?</label>
       <input type="time" id="leave">
     </div>
     <div class="res" id="mpRes"></div>
@@ -153,15 +153,15 @@ function render(){
   $('worked').textContent = fmtDur(worked);
   $('state').textContent = !abs.length ? '' : isIn ? 'IN' : 'OUT';
   $('state').className = 'status '+(isIn?'in':'out');
-  $('breaks').textContent = abs.length>2 ? 'Breaks: '+fmtHM(brk) : '';
+  $('breaks').textContent = abs.length>2 ? '☕ Breaks: '+fmtHM(brk) : '';
 
   renderMispunch(abs,isIn,now,worked);
   const list=[...targets]; const c=parseFloat($('custom').value); if(c>0 && !targets.has(c)) list.push(c);
   list.sort((a,b)=>a-b);
   $('goals').innerHTML = list.map(h=>{
     const need=h*3600-worked;
-    if(need<=0) return `<div class="goal"><b>${h}h</b><div class="t done">Done ✓</div><div class="sub">+${fmtHM(-need)} extra</div></div>`;
-    const leave = isIn ? `Leave at <b>${fmtClock(now+need)}</b>` : (now-abs[abs.length-1]>GAP ? 'Missed a punch? See below' : 'Punch IN to continue');
+    if(need<=0) return `<div class="goal"><b>${h}h</b><div class="t done">✅ Done</div><div class="sub">+${fmtHM(-need)} extra</div></div>`;
+    const leave = isIn ? `🚪 Leave at <b>${fmtClock(now+need)}</b>` : (now-abs[abs.length-1]>GAP ? '⚠️ Missed a punch? See below' : '👆 Punch IN to continue');
     return `<div class="goal"><b>${h}h</b><div class="t left">${fmtHM(need)}</div><div class="sub">left · ${leave}</div></div>`;
   }).join('') || '<div class="sub">Pick a target</div>';
 }
@@ -172,21 +172,21 @@ function renderMispunch(abs,isIn,now,worked){
   const lastOut=abs[abs.length-1];
   const show = abs.length && !isIn && (now-lastOut)>GAP && store.get('mp_no')!==String(lastOut);
   $('mp').hidden=!show; if(!show) return;
-  $('mpGap').innerHTML=`Portal shows you OUT since <b>${fmtClock(lastOut)}</b> — that's <b>${fmtHM(now-lastOut)}</b> ago.`;
+  $('mpGap').innerHTML=`🔴 Portal shows you OUT since <b>${fmtClock(lastOut)}</b> — that's <b>${fmtHM(now-lastOut)}</b> ago.`;
   const yes=store.get('mp_yes')===String(lastOut);
   $('mpAsk').hidden=yes; $('mpForm').hidden=!yes; if(!yes) return;
   const lv=parseTime($('leave').value||'');
-  if(lv===null||Number.isNaN(lv)){ $('mpRes').innerHTML='<div class="sub">Pick your leaving time to get the mispunch IN time.</div>'; return; }
+  if(lv===null||Number.isNaN(lv)){ $('mpRes').innerHTML='<div class="sub">👉 Pick your leaving time to get the mispunch IN time.</div>'; return; }
   let L=lv; while(L<lastOut) L+=86400;
   const list=[...targets]; const c=parseFloat($('custom').value); if(c>0&&!targets.has(c)) list.push(c);
   list.sort((a,b)=>a-b);
   $('mpRes').innerHTML = list.map(h=>{
     const need=h*3600-worked;
-    if(need<=0) return `<div class="opt"><b>${h}h</b><div class="sub">Already done — no mispunch needed for ${h}h.</div></div>`;
+    if(need<=0) return `<div class="opt"><b>${h}h</b><div class="sub">✅ Already done — no mispunch needed for ${h}h.</div></div>`;
     const T=L-need;
-    if(L-lastOut<need) return `<div class="opt"><b>${h}h</b><div class="t left">Not possible</div><div class="sub">Even with IN at ${fmtClock(lastOut)} you'd have only ${fmtHM(worked+L-lastOut)}. Leave at <b>${fmtClock(lastOut+need)}</b> or later.</div></div>`;
-    if(T>now) return `<div class="opt"><b>${h}h</b><div class="t">${fmtClock(T)}</div><div class="sub">No mispunch needed yet — just punch IN at ${fmtClock(T)} and <b>check the portal shows it</b>.</div></div>`;
-    return `<div class="opt"><b>${h}h</b><div class="t done">IN at ${fmtClock(T)}</div><div class="sub">Request a mispunch <b>IN at ${fmtClock(T)}</b>, then leave at ${fmtClock(L)} → ${h}h total.</div></div>`;
+    if(L-lastOut<need) return `<div class="opt"><b>${h}h</b><div class="t left">❌ Not possible</div><div class="sub">Even with IN at ${fmtClock(lastOut)} you'd have only ${fmtHM(worked+L-lastOut)}. Leave at <b>${fmtClock(lastOut+need)}</b> or later.</div></div>`;
+    if(T>now) return `<div class="opt"><b>${h}h</b><div class="t">${fmtClock(T)}</div><div class="sub">👍 No mispunch needed yet — just punch IN at ${fmtClock(T)} and <b>check the portal shows it</b>.</div></div>`;
+    return `<div class="opt"><b>${h}h</b><div class="t done">📝 IN at ${fmtClock(T)}</div><div class="sub">Request a mispunch <b>IN at ${fmtClock(T)}</b>, then leave at ${fmtClock(L)} → ${h}h total.</div></div>`;
   }).join('') || '<div class="sub">Pick a target</div>';
 }
 const lastOutKey=()=>{ const t=$('punches').value.split('\n').map(parseTime).filter(x=>x!==null&&!Number.isNaN(x)); const a=[];let o=0; t.forEach((v,i)=>{if(i&&v+o<a[i-1])o+=86400;a.push(v+o);}); return String(a[a.length-1]); };
